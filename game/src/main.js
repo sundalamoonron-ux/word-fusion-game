@@ -7,10 +7,12 @@
 // for a screenshot.
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_PICK_WRONG, EVENT_TIMEOUT, PHASE_PLAY } from './world.js';
+import {
+  EVENT_FUSE_WRONG, EVENT_PEEK, EVENT_SOLVED, EVENT_TIMEOUT, PHASE_PLAY, createWorld,
+} from './world.js';
 import { ACTION_CONFIRM, ACTION_PAUSE, ACTION_PEEK, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
-import { inside, peekRect, tileRects } from './layout.js';
+import { inside, partTileRects, peekRect, BANK_TILES_A, BANK_TILES_B } from './layout.js';
 import { stageShot } from './shots.js';
 
 /** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped, not replayed. */
@@ -46,7 +48,7 @@ function runShot(name) {
   const scene = stageShot(name, world);
   let painted = 0;
   function paint() {
-    renderer.draw(world.state, scene.screen, scene.best);
+    renderer.draw(world.state, scene.screen, scene.best, world.combo);
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
@@ -70,7 +72,7 @@ function runGame() {
     world.reset();
     accumulator = 0;
     screen = SCREEN_PLAY;
-    announce(`Playing. ${world.state.words.length} words, 3 hearts, 40 seconds each.`);
+    announce(`Playing. ${world.state.words.length} words to fuse, 3 hearts, 25 to 40 seconds each.`);
   }
 
   function endGame() {
@@ -79,27 +81,41 @@ function runGame() {
       best = world.state.score;
       saveBest(best);
     }
-    announce(`Game over. You fused ${world.state.solved} of ${world.state.words.length} words. Score ${world.state.score}. Best ${best}.`);
+    announce(`Game over. You fused ${world.state.solved} of ${world.state.words.length} words. Best combo times ${Math.max(world.combo.best, 1)}. Score ${world.state.score}. Best ${best}.`);
   }
 
-  /** What a tap at field coordinates means on the play screen: a tile, the peek button, or nothing. */
+  /** What a tap at field coordinates means on the play screen: a part tile, the peek button, or nothing. */
   function tapAt(point) {
     if (point === null || screen !== SCREEN_PLAY) return;
     const state = world.state;
     if (state.phase !== PHASE_PLAY) return;
     if (inside(peekRect(), point.x, point.y)) {
-      if (world.peek() !== 0) announce('Peeked. The two parts are shown.');
+      if (world.peek() !== 0) announce(state.feedback.text);
       return;
     }
-    const rects = tileRects(state.tiles.length);
-    for (let index = 0; index < rects.length; index += 1) {
-      if (inside(rects[index], point.x, point.y)) {
-        const events = world.pick(state.tiles[index].letter);
-        if (events & EVENT_PICK_WRONG) announce(`Wrong letter. ${state.hearts} hearts left.`);
-        else if (events !== 0) announce(`${state.filled} of ${state.words[state.round].word.length} letters.`);
+    const rectsA = partTileRects(state.bankA.map((t) => t.part), BANK_TILES_A);
+    for (let index = 0; index < rectsA.length; index += 1) {
+      if (inside(rectsA[index], point.x, point.y)) {
+        handlePick(state.bankA[index].part, 'A');
         return;
       }
     }
+    const rectsB = partTileRects(state.bankB.map((t) => t.part), BANK_TILES_B);
+    for (let index = 0; index < rectsB.length; index += 1) {
+      if (inside(rectsB[index], point.x, point.y)) {
+        handlePick(state.bankB[index].part, 'B');
+        return;
+      }
+    }
+  }
+
+  /** Pick one part, and say what happened: a selection, a fuse, or a lost heart. */
+  function handlePick(part, bank) {
+    const state = world.state;
+    const events = world.pick(part, bank);
+    if (events === 0) return;
+    if (events & (EVENT_SOLVED | EVENT_FUSE_WRONG)) announce(state.feedback.text);
+    else if (events !== 0) announce(`Picked ${part} from part ${bank === 'A' ? 'one' : 'two'}.`);
   }
 
   function handleInput() {
@@ -112,17 +128,22 @@ function runGame() {
       screen = SCREEN_PLAY;
       announce('Playing.');
     } else if (actions & ACTION_PEEK && screen === SCREEN_PLAY) {
-      if (world.peek() !== 0) announce('Peeked. The two parts are shown.');
+      if (world.peek() !== 0) announce(world.state.feedback.text);
     }
     if (screen === SCREEN_PLAY && world.state.phase === PHASE_PLAY) {
-      for (const letter of input.takeLetters()) {
-        const events = world.pick(letter);
-        if (events & EVENT_PICK_WRONG) announce(`Wrong letter. ${world.state.hearts} hearts left.`);
+      for (const digit of input.takePicks()) {
+        const tiles = [
+          ...world.state.bankA.map((t) => ({ part: t.part, bank: 'A' })),
+          ...world.state.bankB.map((t) => ({ part: t.part, bank: 'B' })),
+        ];
+        const index = digit === '0' ? 9 : Number(digit) - 1;
+        const tile = tiles[index];
+        if (tile !== undefined) handlePick(tile.part, tile.bank);
       }
       for (const pointer of input.takePointers()) tapAt(renderer.fieldPoint(pointer.x, pointer.y));
     } else {
       // Taps and keys queued while paused, revealing or over are dropped, never replayed.
-      input.takeLetters();
+      input.takePicks();
       input.takePointers();
     }
   }
@@ -147,7 +168,7 @@ function runGame() {
     } else {
       accumulator = 0;
     }
-    renderer.draw(world.state, screen, best);
+    renderer.draw(world.state, screen, best, world.combo);
   }
 
   // Leaving the tab pauses a running game rather than letting the clock run unseen.
