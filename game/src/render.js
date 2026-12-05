@@ -122,6 +122,9 @@ export function createRenderer(canvas) {
     const fraction = state.seconds > 0 ? Math.max(0, state.timeLeft / state.seconds) : 0;
     context.fillStyle = fraction < 0.25 ? PALETTE.timerLow : PALETTE.timer;
     context.fillRect(TIMER_BAR.x, TIMER_BAR.y, TIMER_BAR.width * fraction, TIMER_BAR.height);
+    // The bar alone says nothing: name it, with the seconds left on the clock.
+    context.textBaseline = 'top';
+    text(`TIME ${Math.max(0, Math.ceil(state.timeLeft))}s`, TIMER_BAR.x, TIMER_BAR.y + 14, 14, PALETTE.muted, 'left');
   }
 
   function drawClue(state) {
@@ -243,6 +246,32 @@ export function createRenderer(canvas) {
     text(prompt, FIELD.width / 2, y + height - 40, 24, PALETTE.clue, 'center');
   }
 
+  /** The end of a game: every word the player fused, what each paid, and the totals. */
+  function drawResults(state, best, combo) {
+    const summary = [
+      `You fused ${state.solved} of ${ROUNDS_PER_GAME} words.`,
+      `Best combo ×${Math.max(combo.best, 1)}  ·  Hearts left ${state.hearts} of ${HEARTS}.`,
+      finalLabel(state.score),
+      bestLabel(best),
+    ];
+    const logLines = state.log.length === 0
+      ? ['No words fused — try again!']
+      : state.log.map((entry) => `${entry.a} + ${entry.b} = ${entry.word}  +${entry.points}${entry.multiplier > 1 ? ` (COMBO ×${entry.multiplier})` : ''}`);
+    const lines = [...summary, '', ...logLines];
+    const height = PANEL.top + lines.length * PANEL.line + PANEL.bottom;
+    const x = (FIELD.width - PANEL.width) / 2;
+    const y = (FIELD.height - height) / 2;
+    context.fillStyle = PALETTE.panel;
+    context.fillRect(x, y, PANEL.width, height);
+    context.textBaseline = 'alphabetic';
+    text('Game over', FIELD.width / 2, y + 78, 48, PALETTE.text, 'center');
+    for (let index = 0; index < lines.length; index += 1) {
+      const isLog = index > summary.length;
+      text(lines[index], FIELD.width / 2, y + PANEL.top + index * PANEL.line, 22, isLog ? PALETTE.good : PALETTE.muted, 'center');
+    }
+    text('Press Space or click to play again', FIELD.width / 2, y + height - 40, 24, PALETTE.clue, 'center');
+  }
+
   function drawExample() {
     // SUN + FLOWER = SUNFLOWER, in little tiles, so the twist is visible at a glance.
     const size = 40;
@@ -321,12 +350,7 @@ export function createRenderer(canvas) {
     } else if (screen === SCREEN_OVER) {
       context.fillStyle = 'rgba(20, 24, 33, 0.72)';
       context.fillRect(0, 0, FIELD.width, FIELD.height);
-      drawPanel('Game over', [
-        `You fused ${state.solved} of ${ROUNDS_PER_GAME} words.`,
-        `Best combo ×${Math.max(combo.best, 1)}.`,
-        finalLabel(state.score),
-        bestLabel(best),
-      ], 'Press Space or click to play again');
+      drawResults(state, best, combo);
     }
   }
 
