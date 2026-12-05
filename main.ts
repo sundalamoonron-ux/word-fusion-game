@@ -3,8 +3,8 @@
 // ES modules, no library and no network request), and the program hands it in. It copies
 // game/ and screenshots/ from beside this file to /output and writes /output/dossier.json,
 // the summary the judge reads, with the vendored make.fun library. The screenshots are real
-// renders of the game in a browser: the how-to-play screen, a round in progress, and the
-// end of a round.
+// renders of the game in a browser: the how-to-play screen, a round in progress, the moment
+// a fuse lands, and the end of a round with its recap.
 //
 // Serve it locally with a static server over game/ (for example `node serve.ts` in the kit's
 // starter, pointed at game/), then open http://localhost:8080.
