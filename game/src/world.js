@@ -42,6 +42,8 @@ export function createWorld(random) {
     over: false,
     lastGain: 0,
     lastMultiplier: 1,
+    /** Every word fused so far this game, in order: the two parts, the word, what it paid. */
+    log: [],
   };
 
   function startRound() {
@@ -71,6 +73,7 @@ export function createWorld(random) {
     state.hearts = HEARTS;
     state.solved = 0;
     state.over = false;
+    state.log = [];
     combo.reset();
     startRound();
   }
@@ -133,6 +136,13 @@ export function createWorld(random) {
     state.lastMultiplier = result.multiplier;
     state.solved += 1;
     state.fused = word;
+    state.log.push({
+      a: state.selectedA,
+      b: state.selectedB,
+      word,
+      points: result.points,
+      multiplier: result.multiplier,
+    });
     if (tileA !== undefined) tileA.used = true;
     if (tileB !== undefined) tileB.used = true;
     state.feedback = {
