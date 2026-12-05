@@ -1,7 +1,8 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one plays the real rules forward
-// from a fresh world, steered by a simple autopilot that fuses the right pairs (and, in the
-// end scene, one wrong pair, so the feedback and a lost heart show), so the frame is what
-// a short game really looks like and the same seed always gives the same frame.
+// The screenshot scenes behind ?shot=start|play|solved|end. Each one plays the real rules
+// forward from a fresh world, steered by a simple autopilot that fuses the right pairs (and,
+// in the end scene, one wrong pair, so the feedback and a lost heart show), so the frame is
+// what a short game really looks like and the same seed always gives the same frame. The
+// solved scene stops mid-reveal on the third fuse, so the green word and its payoff show.
 import { STEP } from './config.js';
 import { PHASE_PLAY, PHASE_REVEAL } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
@@ -34,13 +35,23 @@ function fuseWrong(world) {
 }
 
 /**
- * Set `world` to the named scene (start, play or end; any other name is start) and return
- * the screen to draw over it and the best score to show.
+ * Set `world` to the named scene (start, play, solved or end; any other name is start)
+ * and return the screen to draw over it and the best score to show.
  */
 export function stageShot(name, world) {
   world.reset();
-  if (name !== 'play' && name !== 'end') {
+  if (name !== 'play' && name !== 'solved' && name !== 'end') {
     return { screen: SCREEN_TITLE, best: 0 };
+  }
+  if (name === 'solved') {
+    // Two rounds fused in a row, then the third fused and frozen mid-reveal: the
+    // fusion line shows the green word and the feedback line its payoff.
+    solveRound(world);
+    solveRound(world);
+    const entry = world.state.words[world.state.round];
+    world.pick(entry.parts[0], 'A');
+    world.pick(entry.parts[1], 'B');
+    return { screen: SCREEN_PLAY, best: world.state.score };
   }
   if (name === 'play') {
     // Two rounds fused in a row, so the combo is already x3 when the third round
